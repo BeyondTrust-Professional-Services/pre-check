@@ -89,3 +89,23 @@ The AD tools are designed to run on:
 Run end-to-end tests by running `cscript ad-info.vbs`
 
 **We do not recommend running tests as a Domain Admin.**
+
+## Releasing
+
+Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a version tag is pushed.
+
+1. Merge the changes to `master`, including a bump of `script_version` in `pbis-pre-check.sh` and a
+   line in its change log at the bottom of the file.
+2. Tag the merge commit with an annotated tag whose first line is the release title, and push it:
+
+   ```sh
+   git switch master && git pull
+   git tag -s v1.9.4 -m "v1.9.4 with <one-line summary>"
+   git push origin v1.9.4
+   ```
+
+The workflow stops without releasing if the tagged commit isn't on `master`, if `script_version`
+doesn't match the tag, or if `pbis-pre-check.sh` doesn't parse as POSIX `sh`. Otherwise it builds
+`PBISPreCheck.zip` (`AD-info.vbs` and `pbis-pre-check.sh`) from the tag and creates the release, with
+notes generated from the pull requests merged since the previous release. Pushing a tag that already
+has a release replaces the zip on that release.

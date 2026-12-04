@@ -1,0 +1,81 @@
+# Builds a GitHub release when a version tag is pushed.
+#
+#   git tag -s v1.9.4 -m "v1.9.4 with <one-line summary>" <commit on master>
+#   git push origin v1.9.4
+#
+# The first line of the tag message becomes the release title, the notes are
+# generated from the PRs merged since the previous release, and PBISPreCheck.zip
+# (AD-info.vbs + pbis-pre-check.sh, built from the tag) is attached. If a
+# release for the tag already exists, the zip on it is replaced.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the tag is on master
+        run: |
+          status=$(gh api "repos/$GH_REPO/compare/master...$GITHUB_SHA" --jq .status)
+          case "$status" in
+            identical|behind) ;;
+            *) echo "::error::$TAG ($GITHUB_SHA) is not on master (compare status: $status). Tag a commit on master."
+               exit 1 ;;
+          esac
+
+      - name: Check script_version matches the tag
+        run: |
+          want="${TAG#v}"
+          have=$(sed -n 's/^script_version=//p' pbis-pre-check.sh)
+          if [ "$have" != "$want" ]; then
+            echo "::error file=pbis-pre-check.sh::script_version is '$have' but the tag is $TAG. Bump script_version on master, then tag again."
+            exit 1
+          fi
+
+      - name: Check pbis-pre-check.sh parses as POSIX sh
+        run: sh -n pbis-pre-check.sh
+
+      - name: Build PBISPreCheck.zip
+        run: |
+          git archive --format=zip -o PBISPreCheck.zip HEAD AD-info.vbs pbis-pre-check.sh
+          unzip -l PBISPreCheck.zip
+
+      - name: Create or update the release
+        run: |
+          # Annotated tags carry a message; its first line is the title.
+          # (For a signed tag the API appends the signature after it.)
+          ref=$(gh api "repos/$GH_REPO/git/ref/tags/$TAG" --jq '.object.type + " " + .object.sha')
+          type=${ref% *}
+          sha=${ref#* }
+          title=
+          if [ "$type" = tag ]; then
+            title=$(gh api "repos/$GH_REPO/git/tags/$sha" --jq .message | head -n 1)
+          fi
+          title=${title:-$TAG}
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; replacing its PBISPreCheck.zip"
+            gh release upload "$TAG" PBISPreCheck.zip --clobber
+          else
+            gh release create "$TAG" --verify-tag --title "$title" --generate-notes PBISPreCheck.zip
+          fi
