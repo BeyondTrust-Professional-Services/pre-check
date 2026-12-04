@@ -94,8 +94,10 @@ Run end-to-end tests by running `cscript ad-info.vbs`
 
 Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a version tag is pushed.
 
-1. Merge the changes to `master`, including a bump of `script_version` in `pbis-pre-check.sh` and a
-   line in its change log at the bottom of the file.
+1. Merge the changes to `master`, including a version bump in **both** scripts, which are released
+   together and keep the same version: `script_version` in `pbis-pre-check.sh` and `strScriptVersion`
+   in `AD-info.vbs`. Add a line to each script's change log (the bottom of `pbis-pre-check.sh`, the
+   header comments of `AD-info.vbs`) saying what changed, or "version sync" if that script didn't.
 2. Tag the merge commit with an annotated tag whose first line is the release title, and push it:
 
    ```sh
@@ -104,8 +106,8 @@ Releases are built by GitHub Actions (`.github/workflows/release.yml`) when a ve
    git push origin v1.9.4
    ```
 
-The workflow stops without releasing if the tagged commit isn't on `master`, if `script_version`
-doesn't match the tag, or if `pbis-pre-check.sh` doesn't parse as POSIX `sh`. Otherwise it builds
+The workflow stops without releasing if the tagged commit isn't on `master`, if either script's
+version doesn't match the tag, or if `pbis-pre-check.sh` doesn't parse as POSIX `sh`. Otherwise it builds
 `PBISPreCheck.zip` (`AD-info.vbs` and `pbis-pre-check.sh`) from the tag and creates the release, with
 notes generated from the pull requests merged since the previous release. Pushing a tag that already
 has a release replaces the zip on that release.

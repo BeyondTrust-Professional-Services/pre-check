@@ -1,5 +1,8 @@
 # Builds a GitHub release when a version tag is pushed.
 #
+# Before tagging, master must have the same version in pbis-pre-check.sh
+# (script_version) and AD-info.vbs (strScriptVersion) as the tag.
+#
 #   git tag -s v1.9.4 -m "v1.9.4 with <one-line summary>" <commit on master>
 #   git push origin v1.9.4
 #
@@ -43,12 +46,23 @@ jobs:
                exit 1 ;;
           esac
 
-      - name: Check script_version matches the tag
+      - name: Check both script versions match the tag
         run: |
+          # pbis-pre-check.sh and AD-info.vbs are released together and carry the same version.
           want="${TAG#v}"
-          have=$(sed -n 's/^script_version=//p' pbis-pre-check.sh)
-          if [ "$have" != "$want" ]; then
-            echo "::error file=pbis-pre-check.sh::script_version is '$have' but the tag is $TAG. Bump script_version on master, then tag again."
+          sh_ver=$(sed -n 's/^script_version=//p' pbis-pre-check.sh)
+          vbs_ver=$(tr -d '\r' < AD-info.vbs | sed -n 's/^strScriptVersion *= *"\([^"]*\)".*/\1/p')
+          fail=0
+          if [ "$sh_ver" != "$want" ]; then
+            echo "::error file=pbis-pre-check.sh::script_version is '$sh_ver' but the tag is $TAG."
+            fail=1
+          fi
+          if [ "$vbs_ver" != "$want" ]; then
+            echo "::error file=AD-info.vbs::strScriptVersion is '$vbs_ver' but the tag is $TAG."
+            fail=1
+          fi
+          if [ "$fail" -ne 0 ]; then
+            echo "Bump both scripts to $want on master, then tag again."
             exit 1
           fi
 
